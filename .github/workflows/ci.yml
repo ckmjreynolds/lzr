@@ -16,10 +16,16 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Least privilege for GITHUB_TOKEN. Publishing and Codecov use their own tokens.
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   # Selects [profile.ci] in .config/nextest.toml for every nextest invocation.
   NEXTEST_PROFILE: ci
+  # The nightly build.sh uses for coverage, pinned so a bad nightly can't block merges or releases.
+  NIGHTLY: nightly-2026-10-17
 
 # Every check job runs one step of build.sh, so `./build.sh` locally is a proxy for CI.
 # Toolchain installation and caching stay here; the commands live in build.sh.
@@ -85,12 +91,12 @@ jobs:
   # Code coverage (Linux only, nightly for --doctests/--branch)
   coverage:
     name: Coverage
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ env.NIGHTLY }}
           components: llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@cargo-llvm-cov
@@ -99,15 +105,17 @@ jobs:
       - name: Upload to Codecov
         uses: codecov/codecov-action@v7
         with:
+          # Empty on PRs from forks, which Codecov accepts for public repositories.
           token: ${{ secrets.CODECOV_TOKEN }}
           files: lcov.info
-          fail_ci_if_error: true
+          # A contributor can't fix a rejected upload, so on fork PRs only the coverage run itself has to pass.
+          fail_ci_if_error: ${{ !github.event.pull_request.head.repo.fork }}
 
   # Performance regressions: CodSpeed compares each PR against the latest main run. Not in `required`
-  # yet; CodSpeed reports through its own PR check. Same fork rule as coverage (needs the secret).
+  # yet; CodSpeed reports through its own PR check. No token: CodSpeed accepts uploads
+  # without one from public repositories, including PRs from forks.
   benchmarks:
     name: Benchmarks
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -123,7 +131,6 @@ jobs:
         with:
           mode: simulation
           run: cargo codspeed run -p lzr
-          token: ${{ secrets.CODSPEED_TOKEN }}
 
   # Advisories, licenses, bans and sources (deny.toml)
   deny:
@@ -180,10 +187,6 @@ jobs:
           test "${{ needs.clippy.result }}" = "success"
           test "${{ needs.docs.result }}" = "success"
           test "${{ needs.test.result }}" = "success"
+          test "${{ needs.coverage.result }}" = "success"
           test "${{ needs.deny.result }}" = "success"
           test "${{ needs.package.result }}" = "success"
-
-          # coverage can legitimately be "skipped" on fork PRs
-          if [ "${{ needs.coverage.result }}" = "failure" ] || [ "${{ needs.coverage.result }}" = "cancelled" ]; then
-            exit 1
-          fi

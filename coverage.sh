@@ -11,4 +11,4 @@ if [[ "${1:-}" == "--fresh" ]]; then
   ./build.sh cov
 fi
 
-cargo +nightly llvm-cov report --doctests --branch --open
+cargo "+${NIGHTLY:-nightly}" llvm-cov report --doctests --branch --open
