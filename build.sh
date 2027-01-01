@@ -14,6 +14,9 @@ cd "$(dirname "$0")"
 MSRV="$(sed -n 's/^rust-version *= *"\(.*\)"/\1/p' Cargo.toml)"
 [[ -n "$MSRV" ]] || { echo "build.sh: no rust-version found in Cargo.toml" >&2; exit 1; }
 
+# The nightly that coverage runs on. CI pins it, so a bad nightly can't block merges or releases.
+NIGHTLY="${NIGHTLY:-nightly}"
+
 # Advisory only: report outdated direct dependencies without failing the build.
 step_outdated() {
   if command -v cargo-outdated >/dev/null; then
@@ -57,11 +60,11 @@ step_test() {
 # Single instrumented test pass: llvm-cov builds the dev profile, so overflow-checks and
 # debug_assert! are active. nextest and doctest profiles feed one report (lcov.info for Codecov).
 step_cov() {
-  cargo +nightly llvm-cov clean --workspace
-  cargo +nightly llvm-cov nextest --no-report --locked --all-features --workspace --branch
-  cargo +nightly llvm-cov --doc --no-report --locked --all-features --workspace --branch
-  cargo +nightly llvm-cov report --doctests --branch --lcov --output-path lcov.info
-  cargo +nightly llvm-cov report --doctests --branch
+  cargo "+${NIGHTLY}" llvm-cov clean --workspace
+  cargo "+${NIGHTLY}" llvm-cov nextest --no-report --locked --all-features --workspace --branch
+  cargo "+${NIGHTLY}" llvm-cov --doc --no-report --locked --all-features --workspace --branch
+  cargo "+${NIGHTLY}" llvm-cov report --doctests --branch --lcov --output-path lcov.info
+  cargo "+${NIGHTLY}" llvm-cov report --doctests --branch
 }
 
 # Advisories (RustSec), licenses, bans and sources; policy in deny.toml.

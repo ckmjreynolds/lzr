@@ -97,7 +97,7 @@ multiple_crate_versions = "allow"
 # Custom: Cargo's own lints (not in the published guideline). Needs a cargo that understands
 # `[lints.cargo]`; lowering the MSRV below that brings back "unused manifest key" warnings.
 [workspace.lints.cargo]
-# Replaces cargo-udeps: an unused dependency is a hard error.
+# Replaces cargo-udeps: an unused dependency is a hard error. Not `warn`: clippy's `-Dwarnings` doesn't reach cargo's lints.
 unused_dependencies = "deny"
 
 [profile.release]
